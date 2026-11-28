@@ -107,17 +107,38 @@ WriteMakefile(
     CONFIGURE_REQUIRES => {
         'ExtUtils::MakeMaker' => '6.64',
     },
+    # All core modules. They are listed anyway: some vendors package them
+    # separately from perl (e.g. perl-B, perl-FindBin, perl-lib on Fedora).
     PREREQ_PM => {
-        'JSON::PP' => 0,    # core
-        'XSLoader' => 0,    # core
+        'B'           => 0,
+        'B::Deparse'  => 0,
+        'Config'      => 0,
+        'File::Spec'  => 0,
+        'File::Temp'  => 0,
+        'JSON::PP'    => 0,
+        'XSLoader'    => 0,
+        'strict'      => 0,
+        'warnings'    => 0,
     },
     TEST_REQUIRES => {
+        'FindBin'    => 0,
         'Test::More' => '0.88',    # done_testing
+        'lib'        => 0,
     },
     META_MERGE => {
         'meta-spec'    => { version => 2 },
         dynamic_config => 1,
         no_index       => { directory => ['crates'] },
+        # Tests that exercise these are skipped when they are not installed
+        prereqs => {
+            test => {
+                suggests => {
+                    'CGI::Util'        => 0,
+                    'MOP4Import::Opts' => 0,
+                    'Smart::Args'      => 0,
+                },
+            },
+        },
         resources      => {
             repository => {
                 type => 'git',
