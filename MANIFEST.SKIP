@@ -8,6 +8,7 @@
 ^plan\.md$
 ^gemini-advice\.md$
 ^test\.zsh$
+^publish\.tcl$
 ^tools/
 ^\.gitignore$
 ^\.claude/

@@ -378,6 +378,12 @@ Plain `make` (and `make test`) always builds the release profile;
 iteration. Run plain `make` again before `make install` — the install
 guard rejects a debug-staged `blib/`.
 
+Releases are made with `./publish.tcl` (see its header): it checks the
+versions and the MANIFEST, builds and tests the unpacked dist, inspects
+the tarball, uploads it with `cpan-upload`, then tags and pushes.
+`./publish.tcl -step '1 2 3 4 5'` is a rehearsal that stops before the
+upload; the version and `Changes` are edited by hand beforehand.
+
 `make clean` (and `make realclean`) also runs `cargo clean`, removing
 `target/` — the next build is a full rebuild including bindgen. This
 also covers switching to a different perl (stale bindgen output is not
