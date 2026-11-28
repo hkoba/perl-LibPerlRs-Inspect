@@ -24,20 +24,77 @@ use File::Spec;
 
 # ---- External toolchain check (CPAN Testers "NA" convention: exit 0 without writing a Makefile) ----
 
+# Each failed check below prints why and exits 0 without a Makefile.
+# LIBPERLRS_INSPECT_FORCE=1 skips the checks that are only heuristics
+# (operating system, libclang lookup).
+my $force = $ENV{LIBPERLRS_INSPECT_FORCE};
+
+sub na {
+    warn "OS unsupported: ", @_, "\n";
+    exit 0;
+}
+
+# perl expects loadable modules in a format rustc's cdylib does not provide
+# on every platform (e.g. .bundle on macOS); only Linux is tested.
+unless ($^O eq 'linux' or $force) {
+    na("only Linux is supported for now (this is $^O).\n",
+       "Set LIBPERLRS_INSPECT_FORCE=1 to try anyway.");
+}
+
 my $cargo = $ENV{CARGO} || 'cargo';
 my $cargo_ver = `$cargo --version 2>&1`;
 unless (defined $cargo_ver && $? == 0) {
-    warn "OS unsupported: the Rust toolchain (cargo) is required to build this module.\n"
-       . "Install it from https://rustup.rs/ and re-run `perl Makefile.PL`.\n";
-    exit 0;
+    na("the Rust toolchain (cargo) is required to build this module.\n",
+       "Install it from https://rustup.rs/ and re-run `perl Makefile.PL`.");
 }
 print "Using $cargo_ver";
 
+# The workspace uses edition 2024
+my @cargo_min = (1, 85);
+if (my ($maj, $min) = $cargo_ver =~ /^cargo (\d+)\.(\d+)/) {
+    if ($maj < $cargo_min[0] or $maj == $cargo_min[0] && $min < $cargo_min[1]) {
+        na("cargo >= $cargo_min[0].$cargo_min[1] is required (found $maj.$min).\n",
+           "Update the Rust toolchain (https://rustup.rs/) and re-run `perl Makefile.PL`.");
+    }
+}
+
 my $perl_h = File::Spec->catfile($Config{archlibexp}, 'CORE', 'perl.h');
 unless (-e $perl_h) {
-    warn "OS unsupported: $perl_h not found.\n"
-       . "Install your vendor's perl development package (e.g. `dnf install perl-devel`).\n";
-    exit 0;
+    na("$perl_h not found.\n",
+       "Install your vendor's perl development package (e.g. `dnf install perl-devel`).");
+}
+
+# bindgen (used by libperl-sys at build time) loads libclang
+unless ($force or have_libclang()) {
+    na("libclang (required by bindgen) was not found.\n",
+       "Install it (e.g. `dnf install clang-devel` / `apt install libclang-dev`),\n",
+       "or set LIBCLANG_PATH to the directory that holds libclang.so.");
+}
+
+# Best effort, along the lines of bindgen's own lookup (clang-sys):
+# LIBCLANG_PATH, llvm-config, the dynamic linker cache, well-known dirs.
+sub have_libclang {
+    return 1 if $ENV{LIBCLANG_PATH};
+    my @dirs;
+    my $llvm_config = $ENV{LLVM_CONFIG_PATH} || 'llvm-config';
+    my $libdir = `$llvm_config --libdir 2>/dev/null`;
+    if (defined $libdir and $? == 0) {
+        chomp $libdir;
+        push @dirs, $libdir;
+    }
+    for my $ldconfig ('ldconfig', '/sbin/ldconfig', '/usr/sbin/ldconfig') {
+        my $cache = `$ldconfig -p 2>/dev/null`;
+        next unless defined $cache and $? == 0;
+        return 1 if $cache =~ /\blibclang(?:-[\d.]+)?\.so/;
+        last;
+    }
+    push @dirs, split(/:/, $ENV{LD_LIBRARY_PATH} // ''),
+        qw(/usr/lib /usr/lib64 /usr/local/lib /usr/local/lib64),
+        glob('/usr/lib/llvm*/lib /usr/lib64/llvm*/lib /usr/local/llvm*/lib /usr/lib/*-linux-gnu*');
+    for my $dir (grep { length } @dirs) {
+        return 1 if grep { -e } glob("$dir/libclang.so* $dir/libclang-*.so*");
+    }
+    return 0;
 }
 
 WriteMakefile(
@@ -55,7 +112,7 @@ WriteMakefile(
         'XSLoader' => 0,    # core
     },
     TEST_REQUIRES => {
-        'Test::More' => 0,
+        'Test::More' => '0.88',    # done_testing
     },
     META_MERGE => {
         'meta-spec'    => { version => 2 },

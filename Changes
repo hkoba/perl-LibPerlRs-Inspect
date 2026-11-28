@@ -1,0 +1,11 @@
+Revision history for LibPerlRs-Inspect
+
+0.01_01  2026-11-29
+    - First developer release, to collect CPAN Testers results for the
+      cargo-based build.
+    - analyze(): argument and return specifications, truth tables, type
+      facets, lints and call sites of a sub, read from its OP tree.
+    - analyze_logic_range(), analyze_logic_opts(), check_call(),
+      capture(), op_names(), dump_optree().
+    - Module dependency primitives (begins, require_sites,
+      require_events, packages, inheritance) and LibPerlRs::Inspect::Deps.

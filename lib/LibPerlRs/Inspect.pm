@@ -2,10 +2,11 @@ package LibPerlRs::Inspect;
 use strict;
 use warnings;
 
-our $VERSION = '0.01';
+our $VERSION = '0.01_01';
 
 require XSLoader;
 XSLoader::load('LibPerlRs::Inspect', $VERSION);
+$VERSION =~ tr/_//d;
 
 require JSON::PP;
 
@@ -115,13 +116,224 @@ LibPerlRs::Inspect - analyze a subroutine reference at the OP tree level
 
     use LibPerlRs::Inspect;
 
-    my $sub = eval 'sub { my ($x) = @_; $x + 1 }';
-    my $names = LibPerlRs::Inspect::op_names($sub);   # execution-order op names
+    my $sub    = eval 'sub { my ($x) = @_; return unless $x; $x + 1 }';
+    my $report = LibPerlRs::Inspect::analyze($sub);
+    print $report->{args}{min_arity}, "\n";
+
+    # truth table of the guard conditions
+    my $logic = $report->{logic};
+    print "$_\n" for @{ $logic->{conds} };
+
+    # execution-order op names
+    my $names = LibPerlRs::Inspect::op_names($sub);
 
 =head1 DESCRIPTION
 
-Rust-powered OP tree analysis for subroutine references, including
-anonymous subs returned by C<eval>. See the project README.
+LibPerlRs::Inspect analyzes a compiled subroutine (a code reference,
+including an anonymous sub returned by C<eval>) by reading its OP tree.
+The sub is never called. The analysis is written in Rust on top of
+L<libperl-rs|https://github.com/hkoba/libperl-rs>; the XS part is a Rust
+C<cdylib> loaded through L<XSLoader>.
+
+Nothing is exported: call the functions by their full name.
+
+All results are best effort. They describe what can be read off the OP
+tree of one sub; code compiled by a string C<eval> at run time is not
+seen.
+
+=head1 FUNCTIONS
+
+=head2 analyze
+
+    my $report = LibPerlRs::Inspect::analyze($coderef);
+
+Runs every analysis and returns a hashref with these sections:
+
+=over 4
+
+=item args
+
+The argument specification, inferred from signatures,
+C<my (...) = @_>, C<shift> / C<pop>, C<$_[n]> and the uses of the
+unpacked variables: C<min_arity>, C<max_arity> (undef when unbounded),
+C<params> (positional parameters: C<name>, C<index>, C<line>, C<source>,
+C<conditional>), C<named> (keys of an options hash: C<key>, C<via>,
+C<required>), C<invocant_guess>, C<style>, C<checks> (argument count
+checks such as C<croak ... unless @_ == 2>), C<forwards> (calls that
+pass C<@_> on) and C<notes>.
+
+=item returns
+
+C<returns> lists the return sites (C<kind> is C<return>, C<empty> or
+C<implicit> for the last evaluated expression; C<exprs>; C<line>),
+C<throws> lists the exceptions (C<via> C<die> / C<croak> / ...,
+C<message>, C<line>), and C<uses_wantarray> tells whether the sub looks
+at its calling context.
+
+=item logic
+
+The truth table of the sub, see L</"TRUTH TABLES">.
+
+=item types
+
+C<vars>: for each lexical with evidence, the C<facets> it was used as
+(e.g. C<ARRAYref>, C<HASHref>) with the C<evidence> (C<line>, C<why>).
+A variable with conflicting facets, such as a hashref later dereferenced
+as an array, shows both.
+
+=item lints
+
+C<lints>: findings such as C<my $x = EXPR if COND>, each with C<id>,
+C<severity>, C<line> and C<message>.
+
+=item calls
+
+The call sites in the sub: C<kind>, C<callee>, C<line>, the rendered
+C<args> with their C<shape>, and C<argc> (C<min> / C<max>).
+See L</check_call>.
+
+=back
+
+=head2 analyze_json
+
+    my $json = LibPerlRs::Inspect::analyze_json($coderef);
+
+The same report as a JSON string.
+
+=head2 analyze_with_helpers
+
+    my $report = LibPerlRs::Inspect::analyze_with_helpers($coderef, 'My::Util::parse_args');
+
+L</analyze> whose C<args> section looks through the argument helpers
+named in the second argument (package-qualified sub names, comma
+separated): a sub that hands C<@_> to such a helper gets the argument
+specification the helper implies. Subs of the helper's own package that
+it calls are followed too.
+
+=head2 analyze_logic_opts
+
+    my $logic = LibPerlRs::Inspect::analyze_logic_opts($coderef, \%opts);
+
+The C<logic> section alone, with options:
+
+=over 4
+
+=item alias_modifies => 1
+
+Treat C<f($x)> and C<< $x->m >> (aliasing through C<@_>) as a
+modification of C<$x>, so conditions on C<$x> before and after the call
+are kept apart.
+
+=item identity => 'strict' | 'expr' | 'var'
+
+When two tests count as the same condition. C<strict> (the default): when
+they test the same value; a reassignment of C<$x> in between keeps them
+apart, and C<defined($x = f())> is the same as a later C<defined($x)>.
+C<expr>: reassignments are ignored and an assignment is the expression it
+is written as. C<var>: reassignments are ignored and an assignment stands
+for its variable.
+
+=item full_trace => 1
+
+Record every statement on a route: those before the first branch too,
+and the bodies of loops and C<eval> blocks.
+
+=back
+
+=head2 analyze_logic_range
+
+    my $r = LibPerlRs::Inspect::analyze_logic_range($coderef, $start, $end);
+
+The truth table of the statements on source lines C<$start..$end> of the
+sub (C<$end> defaults to C<$start>), treated as one block. Besides
+C<return> / C<die>, the block has a C<fallthrough> outcome for the routes
+that reach its end, and inside a loop body C<next> / C<last> / C<redo>
+are outcomes as well. The range is snapped to whole statements. The
+result has C<logic> (as in L</analyze>), the C<lines> actually covered,
+C<snapped>, C<stmt_ids>, C<tail> and, when the range lies in one arm of
+an C<if>, C<in_block_of>. Dies when no statement touches the range.
+
+=head2 analyze_logic_range_opts
+
+    my $r = LibPerlRs::Inspect::analyze_logic_range_opts($coderef, $start, $end, \%opts);
+
+L</analyze_logic_range> with the options of L</analyze_logic_opts>.
+
+=head2 check_call
+
+    my $callee = LibPerlRs::Inspect::analyze(\&callee);
+    my $caller = LibPerlRs::Inspect::analyze(\&caller);
+    my $findings = LibPerlRs::Inspect::check_call(
+        $callee->{args}, $caller->{calls}[0], $callee_is_method);
+
+Checks one call site against the argument specification of its callee
+and returns an arrayref of C<< { kind, message } >>, where C<kind> is
+C<too_few>, C<too_many>, C<unknown_key>, C<missing_key> or C<note>.
+Pass a true C<$callee_is_method> when the call passes an invocant that
+is not among its arguments (implied for a method call).
+
+=head2 capture
+
+    my $ir = LibPerlRs::Inspect::capture($coderef);
+
+The raw OP tree of the sub as a data structure (C<file>, C<lines>,
+C<package>, C<pad>, C<root>, ...), the input of all the analyses.
+C<capture_json> returns it as a JSON string. Its shape follows perl's
+optree and so differs between perl versions and between threaded and
+non-threaded builds.
+
+=head2 op_names
+
+    my $names = LibPerlRs::Inspect::op_names($coderef);
+
+Arrayref of the op names of the sub in execution order.
+C<op_names_json> returns it as a JSON string.
+
+=head2 dump_optree
+
+    print LibPerlRs::Inspect::dump_optree($coderef);
+
+A human-readable dump of the OP tree, for debugging.
+
+=head1 TRUTH TABLES
+
+The C<logic> section describes every way a sub can finish. Branch
+conditions and the boolean operators reachable from them, from a
+C<return> expression, or from the implicit final expression are broken
+down into atomic conditions, and each outcome is listed with the
+conjunction of condition values that leads to it:
+
+    # sub { my ($a, $b, $c) = @_; return ($a && $b) || !$c }
+    {
+      conds => ['$a', '$b', '$c'],
+      paths => [
+        { kind => 'return', line => 1, exprs => ['!$c'],
+          when => [{cond => 0, value => 0}], stmts => [] },
+        { kind => 'return', line => 1, exprs => ['$b'],
+          when => [{cond => 0, value => 1}, {cond => 1, value => 1}], stmts => [] },
+        { kind => 'return', line => 1, exprs => ['!$c'],
+          when => [{cond => 0, value => 1}, {cond => 1, value => 0}], stmts => [] },
+      ],
+      table => [ { inputs => [0, 0, 0], path => 0 }, ... ],   # 2**3 rows
+    }
+
+C<kind> is C<return>, C<implicit> (the path ends without an explicit
+C<return>; the value is the last expression evaluated on it) or an
+exception (C<die>, C<croak>, ...). C<stmts> are the statements executed
+on the path before the outcome. With at most 6 conditions there is a
+full C<table>, one row per truth assignment, pointing at the first
+matching path. A table with more routes than the analysis keeps is cut
+short and marked C<truncated>.
+
+As in Perl, C<&&> and C<||> yield the operand that decided them. Each
+short-circuit route is its own path, so one C<return> site can appear
+several times. No semantic implication between conditions (C<< $v > 10 >>
+implies C<< $v > 5 >>) is applied. Regex patterns are not captured: a
+match renders as C<$x =~ m/.../>. Assignments, call arguments, C<die>
+messages, loop conditions and the C<&&=> / C<||=> / C<//=> family are not
+decomposed.
+
+F<examples/truth_table.pl> in the distribution prints the table.
 
 =head1 DEPENDENCY PRIMITIVES
 
@@ -247,5 +459,27 @@ method resolution order, the package itself first.
 Known limits: C<#line> directives change the file a BEGIN is attributed
 to; code compiled by string eval, C<require $var> and C<use if> are not
 resolved statically.
+
+=head1 BUILD REQUIREMENTS
+
+Perl 5.42 or later with its development headers, a Rust toolchain
+(cargo E<gt>= 1.85), libclang (for bindgen) and network access to
+crates.io at build time. Only Linux is supported for now. See F<README.md>
+in the distribution for details, including offline builds.
+
+=head1 SEE ALSO
+
+L<LibPerlRs::Inspect::Deps>, L<B>, L<B::Concise>, L<B::Deparse>
+
+L<https://github.com/hkoba/perl-LibPerlRs-Inspect>
+
+=head1 AUTHOR
+
+KOBAYASI, Hiroaki
+
+=head1 LICENSE
+
+This library is free software; you can redistribute it and/or modify it
+under the same terms as Perl itself.
 
 =cut

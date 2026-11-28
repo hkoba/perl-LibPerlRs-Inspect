@@ -4,7 +4,8 @@ use warnings;
 
 use LibPerlRs::Inspect;
 
-our $VERSION = '0.01';
+our $VERSION = '0.01_01';
+$VERSION =~ tr/_//d;
 
 # Output target given by -MLibPerlRs::Inspect::Deps=FILE (undef: none)
 my $_out;
@@ -492,5 +493,18 @@ compiled, so the target is only partly defined at that point.
 Modules loaded before tracing starts (this module, L<LibPerlRs::Inspect>
 and their dependencies such as L<strict>, L<warnings>, L<JSON::PP>) are
 not traced themselves; edges to them are still recorded.
+
+=head1 SEE ALSO
+
+L<LibPerlRs::Inspect>
+
+=head1 AUTHOR
+
+KOBAYASI, Hiroaki
+
+=head1 LICENSE
+
+This library is free software; you can redistribute it and/or modify it
+under the same terms as Perl itself.
 
 =cut

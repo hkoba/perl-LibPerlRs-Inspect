@@ -21,5 +21,6 @@
 ^META\.json$
 ^pm_to_blib$
 ^blib/
-^LibPerlRs-Inspect-[\d.]+/
-^LibPerlRs-Inspect-[\d.]+\.tar\.gz$
+^LibPerlRs-Inspect-[\d._]+/
+^LibPerlRs-Inspect-[\d._]+\.tar\.gz$
+.releaserc
