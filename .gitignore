@@ -13,3 +13,4 @@
 
 # tools/smoke-core.sh output
 /smoke-core*.tsv
+.releaserc

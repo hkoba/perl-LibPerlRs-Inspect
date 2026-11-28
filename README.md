@@ -323,6 +323,11 @@ Linux is the supported platform for now. macOS is untested: perl expects
 loadable modules in `.bundle` format there, which rustc does not emit
 directly (a re-link step would be needed).
 
+`perl Makefile.PL` checks these requirements and, when one is missing,
+says so and stops without writing a Makefile. The operating system and
+libclang checks are heuristics; `LIBPERLRS_INSPECT_FORCE=1` skips them
+(or point `LIBCLANG_PATH` at the directory holding `libclang.so`).
+
 ## Installation
 
 ```console
