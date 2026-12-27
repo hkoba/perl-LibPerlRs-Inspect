@@ -576,9 +576,9 @@ dependencies = [
 
 [[package]]
 name = "libperl-macrogen"
-version = "0.1.13"
+version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f95d361bc28be73d810b0eeecc1d0404974d33bc9b8f73a011980570065f9339"
+checksum = "ae13af7d0f6d12305155e826f30f0660c62544cad09c4ec5ff52dc0803361887"
 dependencies = [
  "clap",
  "flate2",
@@ -594,9 +594,9 @@ dependencies = [
 
 [[package]]
 name = "libperl-macros"
-version = "0.4.6"
+version = "0.4.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d475fd28e7f51c66a33f581e336f4002431573222e112f7012d9994fe9dac7d7"
+checksum = "5d7bb1032e98262ee32a3b8e3c1f24790e91e19bdf873242ac5b47b3e0d318bc"
 dependencies = [
  "libperl-config",
  "proc-macro2",
@@ -606,9 +606,9 @@ dependencies = [
 
 [[package]]
 name = "libperl-rs"
-version = "0.4.6"
+version = "0.4.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "44f19e028090360aca10b12ed2ba14d448f47573331a80df24531be3c70682e1"
+checksum = "b57f97d8f3d99fce4fa81cd07b79d08f3f54582b46a58277c76e7a9693491665"
 dependencies = [
  "libperl-config",
  "libperl-macros",
@@ -617,16 +617,15 @@ dependencies = [
 
 [[package]]
 name = "libperl-sys"
-version = "0.4.6"
+version = "0.4.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1b046a7f0976d4703653690996893bc25ecfde94ef9d5feb191d1feb8727d4a"
+checksum = "393d00cff62647f311741352116f0f9bc741d9c556c156835b41e2fef2a80645"
 dependencies = [
  "bindgen",
  "libc",
  "libperl-config",
  "libperl-macrogen",
  "phf",
- "phf_codegen",
  "quote",
  "regex",
  "syn",
@@ -716,16 +715,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1fd6780a80ae0c52cc120a26a1a42c1ae51b247a253e4e06113d23d2c2edd078"
 dependencies = [
  "phf_macros",
- "phf_shared",
-]
-
-[[package]]
-name = "phf_codegen"
-version = "0.11.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aef8048c789fa5e851558d709946d6d79a8ff88c0440c587967f8e94bfb1216a"
-dependencies = [
- "phf_generator",
  "phf_shared",
 ]
 
